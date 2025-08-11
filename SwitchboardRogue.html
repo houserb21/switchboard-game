@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Switchboard: Pocket Crawl</title>
+<style>
+  html, body { margin:0; padding:0; background:#061019; color:#e8f1ff; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; height:100%; }
+  #wrap { position:fixed; inset:0; display:flex; flex-direction:column; }
+  #topbar {
+    height:44px; flex:0 0 auto; display:flex; align-items:center; justify-content:space-between;
+    padding:0 10px; background:linear-gradient(180deg, #0c1623, #08121c); border-bottom:1px solid #1e2c45;
+  }
+  #title { font-weight:800; letter-spacing:.6px; font-size:14px; color:#bfe0ff; }
+  #dept { font-size:12px; color:#8fb9ff; opacity:.9; }
+  #hud { font-size:13px; }
+  #game { flex:1 1 auto; position:relative; display:flex; align-items:center; justify-content:center; }
+  canvas { background:#0a1220; width:100vw; height: calc(100vh - 168px); max-height: calc(100vh - 168px); touch-action:none; }
+  #controls {
+    flex:0 0 auto; height:122px; padding:8px; display:flex; align-items:center; justify-content:space-between; gap:8px;
+    background:linear-gradient(180deg, #09131f, #080f18); border-top:1px solid #1e2c45;
+    -webkit-user-select:none; user-select:none;
+  }
+  .pad { position:relative; width:148px; height:104px; border-radius:14px; background:#0e1b2d; border:1px solid #22314d; }
+  .btns { display:flex; gap:10px; }
+  .btn { width:92px; height:92px; border-radius:50%; background:#152742; border:1px solid #29456e; position:relative; box-shadow: inset 0 0 0 2px #0c1830; }
+  .btn:active { transform:scale(0.98); }
+  .btn span { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:13px; color:#d4e8ff; text-align:center; padding:0 6px; line-height:1.1; }
+  .dgrid { position:absolute; inset:0; display:grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); }
+  .dcell { border-radius:10px; margin:6px; background:#0f213a; border:1px solid #1a355a; }
+  .dcell.center { opacity:.2; }
+  .dcell:active { background:#123b6a; }
+  /* Overlays */
+  #overlay, #deathOverlay, #metaOverlay, #selectOverlay { position:fixed; inset:0; background:rgba(5,10,18,.85); backdrop-filter: blur(2px); display:none; align-items:center; justify-content:center; padding:20px; }
+  .panel { width:min(760px, 94vw); background:#0c1729; border:1px solid #1b2f4d; border-radius:16px; padding:16px; box-shadow:0 10px 30px rgba(0,0,0,.55); }
+  .panel h2 { margin:0 0 10px; font-size:18px; color:#cfe6ff; }
+  .panel p { font-size:14px; color:#c3d6f2; }
+  .row { display:flex; flex-wrap:wrap; gap:10px; }
+  .pill { flex:1 1 auto; background:#10223c; border:1px solid #203557; border-radius:12px; padding:10px; min-width:140px; }
+  .cta { margin-top:12px; display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap; }
+  .a { background:#22a3ff; color:white; border:0; border-radius:10px; padding:10px 14px; font-weight:800; }
+  .b { background:transparent; color:#cfe3ff; border:1px solid #2b4a75; border-radius:10px; padding:10px 14px; font-weight:800; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap:10px; }
+  .card { background:#0f213a; border:1px solid #1d3556; border-radius:12px; padding:10px; cursor:pointer; }
+  .card h3 { margin:0 0 6px; font-size:14px; color:#e3f1ff; }
+  .small { font-size:12px; color:#aac7e8; }
+  a.link { color:#99ccff; text-decoration:underline; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="topbar">
+    <div>
+      <div id="title">SWITCHBOARD: Pocket Crawl</div>
+      <div id="dept">—</div>
+    </div>
+    <div id="hud">♥ <span id="hp">3</span> • 🜂 <span id="level">1</span> • ✶ <span id="coins">0</span></div>
+  </div>
+  <div id="game">
+    <canvas id="c" width="480" height="270"></canvas>
+  </div>
+  <div id="controls">
+    <div class="pad" id="dpad">
+      <div class="dgrid">
+        <div class="dcell" data-dir="up"></div>
+        <div class="dcell center"></div>
+        <div class="dcell" data-dir="right"></div>
+        <div class="dcell" data-dir="left"></div>
+        <div class="dcell center"></div>
+        <div class="dcell" data-dir="down"></div>
+        <div class="dcell center"></div>
+        <div class="dcell center"></div>
+        <div class="dcell center"></div>
+      </div>
+    </div>
+    <div class="btns">
+      <div class="btn" id="attack"><span>REPLY</span></div>
+      <div class="btn" id="dash"><span>LAG<br>SKIP</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- Intro Overlay -->
+<div id="overlay">
+  <div class="panel">
+    <h2>Welcome to Switchboard</h2>
+    <p>Descend through analog departments of a broken internet. Clear the spam, dodge nostalgia’s teeth, and bank ✶ <b>Sparks</b> for permanent upgrades.</p>
+    <div class="row">
+      <div class="pill"><b>Move:</b> D-pad • <b>Reply:</b> fire a packet • <b>Lag Skip:</b> short dash with brief invulnerability.</div>
+      <div class="pill"><b>Exit Node:</b> When a room is quiet, step into the blue ring to route deeper.</div>
+    </div>
+    <div class="cta">
+      <button class="b" id="metaBtn">Upgrades</button>
+      <button class="a" id="selectBtn">Choose CSR</button>
+    </div>
+  </div>
+</div>
+
+<!-- CSR Select -->
+<div id="selectOverlay">
+  <div class="panel">
+    <h2>Select Your CSR</h2>
+    <p class="small">Each CSR adds a passive perk—your vibe for this run.</p>
+    <div class="grid" id="csrGrid"></div>
+    <div class="cta"><button class="b" id="backIntro">Back</button></div>
+  </div>
+</div>
+
+<!-- Death -->
+<div id="deathOverlay">
+  <div class="panel">
+    <h2>Line Disconnected.</h2>
+    <p id="deathStats"></p>
+    <div class="cta">
+      <button class="b" id="retryBtn">Run Again</button>
+      <button class="a" id="metaBtn2">Spend Sparks</button>
+    </div>
+  </div>
+</div>
+
+<!-- Meta Upgrades -->
+<div id="metaOverlay">
+  <div class="panel">
+    <h2>Upgrades</h2>
+    <p>Permanent boosts bought with ✶ <b>Sparks</b> (banked from coins on death).</p>
+    <div id="sparks" style="margin-bottom:8px;"></div>
+    <div class="row" id="upgrades"></div>
+    <div class="cta">
+      <button class="b" id="closeMeta">Back</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const cvs = document.getElementById('c');
+  const ctx = cvs.getContext('2d');
+  const hud = { hp: document.getElementById('hp'), level: document.getElementById('level'), coins: document.getElementById('coins') };
+  const deptEl = document.getElementById('dept');
+  const overlay = document.getElementById('overlay');
+  const selectOverlay = document.getElementById('selectOverlay');
+  const deathOverlay = document.getElementById('deathOverlay');
+  const deathStats = document.getElementById('deathStats');
+  const metaOverlay = document.getElementById('metaOverlay');
+  const selectBtn = document.getElementById('selectBtn');
+  const backIntro = document.getElementById('backIntro');
+  const csrGrid = document.getElementById('csrGrid');
+  const retryBtn = document.getElementById('retryBtn');
+  const metaBtn = document.getElementById('metaBtn');
+  const metaBtn2 = document.getElementById('metaBtn2');
+  const closeMeta = document.getElementById('closeMeta');
+  const dpad = document.getElementById('dpad');
+  const attackBtn = document.getElementById('attack');
+  const dashBtn = document.getElementById('dash');
+  const sparksEl = document.getElementById('sparks');
+  const upgradesEl = document.getElementById('upgrades');
+
+  function fitCanvas(){
+    const availH = window.innerHeight - document.getElementById('topbar').offsetHeight - document.getElementById('controls').offsetHeight;
+    const availW = window.innerWidth;
+    const scale = Math.min(availW/480, availH/270);
+    cvs.style.width = (480*scale)+'px';
+    cvs.style.height = (270*scale)+'px';
+  }
+  window.addEventListener('resize', fitCanvas);
+
+  // Meta progression
+  const DEFAULT_META = { sparks:0, maxHP:0, dmg:0, shotPierce:0, dashCD:0 };
+  const META_KEY = 'switchboard_pocket_meta_v1';
+  function loadMeta(){
+    try { return Object.assign({}, DEFAULT_META, JSON.parse(localStorage.getItem(META_KEY)||'{}')); }
+    catch(e){ return {...DEFAULT_META}; }
+  }
+  function saveMeta(m){ localStorage.setItem(META_KEY, JSON.stringify(m)); }
+  let META = loadMeta();
+
+  const UPGS = [
+    { key:'maxHP', name:'Dial Tone (+HP)', levels:[1,2,3,4], costs:[10,20,30,50], desc:'+1 heart per level.' },
+    { key:'dmg', name:'Signal Strength (+DMG)', levels:[1,2,3,4], costs:[12,24,36,60], desc:'+1 damage per level.' },
+    { key:'shotPierce', name:'Packet Piercing', levels:[1,2], costs:[25,60], desc:'Replies pass through 1 extra foe per level.' },
+    { key:'dashCD', name:'Faster Lag Skip', levels:[1,2,3], costs:[15,30,50], desc:'Dash cooldown reduced per level.' }
+  ];
+
+  function renderUpgrades(){
+    sparksEl.textContent = 'Sparks: ' + META.sparks;
+    upgradesEl.innerHTML='';
+    UPGS.forEach(u=>{
+      const cur = META[u.key]||0;
+      const max = u.levels.length;
+      const nextCost = u.costs[cur] ?? null;
+      const div = document.createElement('div');
+      div.className='pill';
+      div.innerHTML = '<b>'+u.name+'</b><br><small>'+u.desc+'</small><br><small>Level: '+cur+'/'+max+(nextCost!==null?(' • Cost: '+nextCost):' • Maxed')+'</small>';
+      div.style.cursor = (nextCost!==null && META.sparks>=nextCost)?'pointer':'default';
+      div.onclick = () => {
+        if(nextCost!==null && META.sparks>=nextCost){
+          META.sparks -= nextCost;
+          META[u.key] = cur+1;
+          saveMeta(META);
+          renderUpgrades();
+        }
+      };
+      upgradesEl.appendChild(div);
+    });
+  }
+
+  metaBtn.onclick = ()=>{ overlay.style.display='none'; renderUpgrades(); metaOverlay.style.display='flex'; };
+  metaBtn2 && (metaBtn2.onclick = ()=>{ deathOverlay.style.display='none'; renderUpgrades(); metaOverlay.style.display='flex'; });
+  closeMeta.onclick = ()=>{ metaOverlay.style.display='none'; overlay.style.display='flex'; };
+
+  // CSR data
+  const CSRS = [
+    { id:'marie', name:'Marie', desc:'Archivist of old diaries. +1 HP and richer drops.', perk:(g)=>{ g.player.maxhp+=1; g.player.hp+=1; g.dropBoost=0.2; } },
+    { id:'ethan', name:'Ethan', desc:'Stoic protector. Start with +1 damage.', perk:(g)=>{ g.player.baseDmg+=1; } },
+    { id:'moondove', name:'Moondove', desc:'Mystic mover. Faster Lag Skip.', perk:(g)=>{ g.player.dashBoost=1; } },
+    { id:'cate', name:'Cate', desc:'What-if ghost. Replies pierce once.', perk:(g)=>{ g.player.basePierce+=1; } },
+    { id:'ula', name:'Lola “Ula”', desc:'Chaotic performer. Wider pickup range.', perk:(g)=>{ g.player.pickupRadius=0.9; } },
+    { id:'will', name:'Will', desc:'Soft-hearted. Heal +1 on each depth.', perk:(g)=>{ g.player.healOnDepth=1; } },
+    { id:'echo', name:'Echo', desc:'Mirror self. +1 random upgrade at start.', perk:(g)=>{
+      const keys=['maxHP','dmg','shotPierce','dashCD']; const k=keys[Math.floor(Math.random()*keys.length)];
+      META[k]=(META[k]||0)+1; saveMeta(META);
+      // apply to run base stats too
+      if(k==='maxHP'){ g.player.maxhp+=1; g.player.hp+=1; }
+      if(k==='dmg'){ g.player.baseDmg+=1; }
+      if(k==='shotPierce'){ g.player.basePierce+=1; }
+      if(k==='dashCD'){ g.player.dashBoost+=1; }
+    } }
+  ];
+
+  function buildCSRGrid(){
+    csrGrid.innerHTML='';
+    CSRS.forEach(c=>{
+      const el = document.createElement('div');
+      el.className='card';
+      el.innerHTML = '<h3>'+c.name+'</h3><div class="small">'+c.desc+'</div>';
+      el.onclick = () => { selectOverlay.style.display='none'; startRun(c); };
+      csrGrid.appendChild(el);
+    });
+  }
+
+  selectBtn.onclick = ()=>{ overlay.style.display='none'; buildCSRGrid(); selectOverlay.style.display='flex'; };
+  backIntro.onclick = ()=>{ selectOverlay.style.display='none'; overlay.style.display='flex'; };
+
+  // Departments per depth
+  const DEPTS = [
+    'GeoCities Archives','Open Diary Division','Profile Reconstruction','Chatroom Reconstruction',
+    'FAQ of You','Dark Web Directory','Craigslist Lost Souls','Fan Forum Rescue'
+  ];
+
+  // Enemies: 90s/00s internet nods
+  const ENEMIES = [
+    { name:'Popup Hydra', color:'#e65f5f', hp:2, spd:0.8 },
+    { name:'LimeWire Leech', color:'#77d36a', hp:2, spd:1.0 },
+    { name:'Clippy Doppel', color:'#b9c9ff', hp:3, spd:0.7 },
+    { name:'Toolbar Barnacle', color:'#ffa94d', hp:3, spd:0.6 },
+    { name:'AIM Troll', color:'#ffd24a', hp:2, spd:1.1 },
+    { name:'404 Wraith', color:'#9bb3ff', hp:1, spd:1.3 },
+    { name:'GIF Swarm', color:'#7fe8a3', hp:1, spd:1.5 },
+    { name:'Dial-up Demon', color:'#c28bff', hp:4, spd:0.5 }
+  ];
+
+  // RNG
+  const R = { seed: Math.floor(Math.random()*1e9) };
+  function rand(){ let x = R.seed |= 0; x ^= x << 13; x ^= x >>> 17; x ^= x << 5; R.seed = x; return (x>>>0)/4294967295; }
+  function rint(min,max){ return Math.floor(rand()*(max-min+1))+min; }
+  function choice(arr){ return arr[Math.floor(rand()*arr.length)]; }
+
+  let G=null;
+  function basePlayer(){
+    return { x:0,y:0,vx:0,vy:0, spd:1.9, hp: 3 + (META.maxHP||0), maxhp:3 + (META.maxHP||0),
+             ifr:0, dash:0, dashCD:0, faceX:1, faceY:0,
+             baseDmg: 1 + (META.dmg||0), basePierce: (META.shotPierce||0), dashBoost: (META.dashCD||0),
+             pickupRadius:0.55, healOnDepth:0 };
+  }
+
+  function startRun(csr){
+    newGame(csr);
+    csr.perk(G); // apply perk
+    updateHUD();
+  }
+
+  function newGame(csr){
+    G = {
+      csr: csr,
+      roomW: 30, roomH: 18, tile: 16,
+      level: 1,
+      coins: 0,
+      dropBoost: 0,
+      player: basePlayer(),
+      enemies: [], bullets: [], pickups: [], tiles: [], exit: {x:0,y:0},
+      lastTime: performance.now(), running:true, dead:false,
+    };
+    genRoom();
+    centerPlayer();
+    setDeptLabel();
+  }
+
+  function setDeptLabel(){
+    const d = DEPTS[(G.level-1)%DEPTS.length];
+    deptEl.textContent = d + ' • Depth '+G.level;
+  }
+
+  function updateHUD(){
+    hud.hp.textContent = Math.max(0, Math.ceil(G.player.hp));
+    hud.level.textContent = G.level;
+    hud.coins.textContent = G.coins;
+    setDeptLabel();
+  }
+
+  // Generation
+  function genRoom(){
+    const W=G.roomW,H=G.roomH;
+    const tiles = Array(H).fill(0).map(()=>Array(W).fill(1));
+    let x=rint(1,W-2), y=rint(1,H-2);
+    for(let i=0;i<W*H*4;i++){
+      tiles[y][x]=0;
+      const dir = choice([[1,0],[-1,0],[0,1],[0,-1]]);
+      x = Math.min(W-2, Math.max(1, x+dir[0]));
+      y = Math.min(H-2, Math.max(1, y+dir[1]));
+    }
+    for(let i=0;i<W;i++){ tiles[0][i]=tiles[H-1][i]=1; }
+    for(let j=0;j<H;j++){ tiles[j][0]=tiles[j][W-1]=1; }
+    G.tiles = tiles;
+
+    G.enemies = [];
+    G.pickups = [];
+    const enemyCount = 3 + Math.floor(G.level*0.9);
+    for(let i=0;i<enemyCount;i++){
+      let ex,ey;
+      do { ex=rint(1,W-2); ey=rint(1,H-2); } while(tiles[ey][ex]!==0);
+      const t = choice(ENEMIES);
+      G.enemies.push({ x:ex+0.5, y:ey+0.5, hp: t.hp + Math.floor(G.level*0.3), spd: t.spd + Math.min(0.8, G.level*0.03), ifr:0, name:t.name, color:t.color });
+    }
+    let ex,ey;
+    do { ex=rint(1,W-2); ey=rint(1,H-2);} while(tiles[ey][ex]!==0);
+    G.exit = {x:ex+0.5, y:ey+0.5};
+    for(let i=0;i<3+rint(0,3);i++){
+      let cx,cy;
+      do { cx=rint(1,W-2); cy=rint(1,H-2);} while(tiles[cy][cx]!==0);
+      G.pickups.push({x:cx+0.5, y:cy+0.5, type:'spark'});
+    }
+  }
+
+  function centerPlayer(){
+    const W=G.roomW,H=G.roomH, tiles=G.tiles;
+    let cx=Math.floor(W/2), cy=Math.floor(H/2);
+    if(tiles[cy][cx]===0){ G.player.x=cx+0.5; G.player.y=cy+0.5; return; }
+    for(let r=1;r<Math.max(W,H);r++){
+      for(let dy=-r;dy<=r;dy++){
+        for(let dx=-r;dx<=r;dx++){
+          const x=cx+dx, y=cy+dy;
+          if(x>1&&y>1&&x<W-1&&y<H-1 && tiles[y][x]===0){ G.player.x=x+0.5; G.player.y=y+0.5; return; }
+        }
+      }
+    }
+  }
+
+  // Controls
+  const keys = { up:false, down:false, left:false, right:false };
+  function setDir(d, v){
+    if(d==='up') keys.up = v;
+    if(d==='down') keys.down = v;
+    if(d==='left') keys.left = v;
+    if(d==='right') keys.right = v;
+  }
+  dpad.addEventListener('touchstart', onTouch, {passive:false});
+  dpad.addEventListener('touchmove', onTouch, {passive:false});
+  dpad.addEventListener('touchend', onTouchEnd, {passive:false});
+  dpad.addEventListener('touchcancel', onTouchEnd, {passive:false});
+  function onTouch(e){
+    e.preventDefault();
+    const rect = dpad.getBoundingClientRect();
+    const t = e.touches[0];
+    const x = (t.clientX - rect.left)/rect.width;
+    const y = (t.clientY - rect.top)/rect.height;
+    const dx = x-0.5, dy=y-0.5;
+    const ax = Math.abs(dx), ay=Math.abs(dy);
+    keys.up = keys.down = keys.left = keys.right = false;
+    if(ax > ay){ if(dx>0.1) keys.right = true; else if(dx<-0.1) keys.left = true; }
+    else { if(dy>0.1) keys.down = true; else if(dy<-0.1) keys.up = true; }
+  }
+  function onTouchEnd(e){ e.preventDefault(); keys.up = keys.down = keys.left = keys.right = false; }
+  let attackHeld=false, dashHeld=false;
+  attackBtn.addEventListener('touchstart', e=>{ e.preventDefault(); attackHeld=true; shoot(); });
+  attackBtn.addEventListener('touchend', e=>{ e.preventDefault(); attackHeld=false; });
+  dashBtn.addEventListener('touchstart', e=>{ e.preventDefault(); dashHeld=true; doDash(); });
+  dashBtn.addEventListener('touchend', e=>{ e.preventDefault(); dashHeld=false; });
+
+  window.addEventListener('keydown', e=>{
+    if(e.key==='ArrowUp' || e.key==='w') setDir('up', true);
+    if(e.key==='ArrowDown' || e.key==='s') setDir('down', true);
+    if(e.key==='ArrowLeft' || e.key==='a') setDir('left', true);
+    if(e.key==='ArrowRight' || e.key==='d') setDir('right', true);
+    if(e.key===' ') shoot();
+    if(e.key==='Shift') doDash();
+  });
+  window.addEventListener('keyup', e=>{
+    if(e.key==='ArrowUp' || e.key==='w') setDir('up', false);
+    if(e.key==='ArrowDown' || e.key==='s') setDir('down', false);
+    if(e.key==='ArrowLeft' || e.key==='a') setDir('left', false);
+    if(e.key==='ArrowRight' || e.key==='d') setDir('right', false);
+  });
+
+  // Collisions
+  function collideSolid(x,y){
+    const tx = Math.floor(x), ty = Math.floor(y);
+    if(ty<0||ty>=G.roomH||tx<0||tx>=G.roomW) return true;
+    return G.tiles[ty][tx]===1;
+  }
+  function moveEntity(ent, nx, ny){
+    if(!collideSolid(nx, ent.y)) ent.x = nx;
+    if(!collideSolid(ent.x, ny)) ent.y = ny;
+  }
+
+  function shoot(){
+    const p = G.player;
+    const dirX = (keys.left?-1:0) + (keys.right?1:0) || p.faceX || 1;
+    const dirY = (keys.up?-1:0) + (keys.down?1:0) || p.faceY || 0;
+    const len = Math.hypot(dirX, dirY) || 1;
+    const vx = (dirX/len) * 4.2;
+    const vy = (dirY/len) * 4.2;
+    const dmg = p.baseDmg;
+    const pierce = p.basePierce;
+    G.bullets.push({ x:p.x, y:p.y, vx, vy, life: 60, dmg, pierce });
+  }
+
+  function doDash(){
+    const p = G.player;
+    if(p.dashCD>0) return;
+    const dirX = (keys.left?-1:0) + (keys.right?1:0) || p.faceX || 1;
+    const dirY = (keys.up?-1:0) + (keys.down?1:0) || p.faceY || 0;
+    const len = Math.hypot(dirX, dirY) || 1;
+    const dist = 2.4;
+    const steps = 8;
+    p.ifr = 10;
+    for(let i=1;i<=steps;i++){
+      const nx = p.x + (dirX/len)*(dist/steps);
+      const ny = p.y + (dirY/len)*(dist/steps);
+      if(collideSolid(nx, ny)) break;
+      p.x = nx; p.y = ny;
+    }
+    const baseCD = 110;
+    const red = (p.dashBoost||0)*20;
+    p.dashCD = Math.max(40, baseCD - red);
+  }
+
+  function update(dt){
+    if(!G.running) return;
+    const p = G.player;
+    p.ifr = Math.max(0, p.ifr-1);
+    p.dashCD = Math.max(0, p.dashCD-1);
+
+    // Movement
+    let dx = (keys.right?1:0) - (keys.left?1:0);
+    let dy = (keys.down?1:0) - (keys.up?1:0);
+    if(dx||dy){ const l=Math.hypot(dx,dy); dx/=l; dy/=l; p.faceX=dx; p.faceY=dy; }
+    moveEntity(p, p.x + dx*p.spd*dt, p.y + dy*p.spd*dt);
+
+    // Bullets
+    for(let i=G.bullets.length-1;i>=0;i--){
+      const b = G.bullets[i];
+      b.x += b.vx*dt; b.y += b.vy*dt;
+      b.life--;
+      if(b.life<=0 || collideSolid(b.x,b.y)){ G.bullets.splice(i,1); continue; }
+      // hit enemies
+      for(let j=G.enemies.length-1;j>=0;j--){
+        const e = G.enemies[j];
+        if(Math.abs(e.x-b.x)<0.4 && Math.abs(e.y-b.y)<0.4){
+          e.hp -= b.dmg;
+          if(e.hp<=0){
+            if(rand()<0.5 + G.dropBoost) G.pickups.push({x:e.x,y:e.y,type:'spark'});
+            G.enemies.splice(j,1);
+          }
+          if(b.pierce>0){ b.pierce--; } else { G.bullets.splice(i,1); }
+          break;
+        }
+      }
+    }
+
+    // Enemies chase
+    for(const e of G.enemies){
+      e.ifr = Math.max(0, e.ifr-1);
+      const vx = Math.sign(p.x-e.x)*e.spd*0.6;
+      const vy = Math.sign(p.y-e.y)*e.spd*0.6;
+      moveEntity(e, e.x + vx*dt, e.y + vy*dt);
+      if(Math.abs(e.x-p.x)<0.6 && Math.abs(e.y-p.y)<0.6){
+        if(p.ifr<=0){
+          p.hp -= 1;
+          p.ifr = 40;
+          updateHUD();
+          if(p.hp<=0){ die(); return; }
+        }
+      }
+    }
+
+    // Pickups (Sparks)
+    for(let i=G.pickups.length-1;i>=0;i--){
+      const it = G.pickups[i];
+      const rad = p.pickupRadius || 0.55;
+      if(Math.abs(it.x-p.x)<rad && Math.abs(it.y-p.y)<rad){
+        G.coins++; updateHUD();
+        G.pickups.splice(i,1);
+      }
+    }
+
+    // Exit
+    if(G.enemies.length===0){
+      if(Math.abs(G.exit.x-p.x)<0.8 && Math.abs(G.exit.y-p.y)<0.8){
+        G.level++;
+        if(p.healOnDepth) p.hp = Math.min(p.maxhp, p.hp + p.healOnDepth);
+        genRoom();
+        centerPlayer();
+        updateHUD();
+      }
+    }
+  }
+
+  function die(){
+    G.dead = true; G.running = false;
+    const gain = G.coins;
+    META.sparks += gain; saveMeta(META);
+    deathStats.textContent = `CSR: ${G.csr.name} • Depth: ${G.level} • Sparks banked: +${gain}`;
+    deathOverlay.style.display='flex';
+  }
+
+  // Render
+  function draw(){
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0,0,cvs.width, cvs.height);
+    const t = G.tile;
+    const camX = G.player.x * t - cvs.width/2;
+    const camY = G.player.y * t - cvs.height/2;
+
+    // tiles (retro grid vibe)
+    for(let y=0;y<G.roomH;y++){
+      for(let x=0;x<G.roomW;x++){
+        const v = G.tiles[y][x];
+        const sx = x*t - camX, sy=y*t - camY;
+        if(sx<-t||sy<-t||sx>cvs.width+t||sy>cvs.height+t) continue;
+        ctx.fillStyle = v? '#0a1320' : '#101c2f';
+        ctx.fillRect(sx, sy, t, t);
+        if(v===0){
+          ctx.strokeStyle='rgba(157,194,255,0.06)';
+          ctx.strokeRect(sx+0.5, sy+0.5, t-1, t-1);
+        }
+      }
+    }
+
+    // exit node
+    if(G.enemies.length===0){
+      const ex = G.exit.x*t - camX, ey = G.exit.y*t - camY;
+      ctx.fillStyle = '#22a3ff';
+      ctx.beginPath(); ctx.arc(ex, ey, 6, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = 'rgba(34,163,255,0.2)';
+      ctx.beginPath(); ctx.arc(ex, ey, 16, 0, Math.PI*2); ctx.fill();
+    }
+
+    // pickups (sparks)
+    for(const it of G.pickups){
+      const ix = it.x*t - camX, iy=it.y*t - camY;
+      ctx.fillStyle = '#ffd24a';
+      ctx.beginPath(); ctx.arc(ix, iy, 4, 0, Math.PI*2); ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 210, 74, 0.5)';
+      ctx.beginPath(); ctx.arc(ix, iy, 8, 0, Math.PI*2); ctx.stroke();
+    }
+
+    // bullets (replies)
+    ctx.fillStyle = '#cfe6ff';
+    for(const b of G.bullets){
+      const bx = b.x*t - camX, by=b.y*t - camY;
+      ctx.fillRect(bx-2, by-2, 4, 4);
+    }
+
+    // enemies
+    for(const e of G.enemies){
+      const ex = e.x*t - camX, ey=e.y*t - camY;
+      ctx.fillStyle = e.color;
+      ctx.fillRect(ex-6, ey-6, 12, 12);
+    }
+
+    // player
+    const px = G.player.x*t - camX, py=G.player.y*t - camY;
+    ctx.fillStyle = '#8fe0ff';
+    ctx.fillRect(px-6, py-6, 12, 12);
+    if(G.player.ifr>0){
+      ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+      ctx.strokeRect(px-7, py-7, 14, 14);
+    }
+
+    // mini HUD
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    ctx.fillRect(8, 8, 170, 50);
+    ctx.fillStyle = '#cfe6ff';
+    ctx.font = '10px -apple-system,BlinkMacSystemFont,Segoe UI,Roboto,Helvetica,Arial';
+    ctx.fillText('CSR: '+G.csr.name, 12, 20);
+    ctx.fillText('HP: '+G.player.hp+'/'+G.player.maxhp, 12, 32);
+    ctx.fillText('Depth: '+G.level, 12, 44);
+    ctx.fillText('Sparks: '+G.coins, 90, 44);
+  }
+
+  function loop(now){
+    if(!G){ requestAnimationFrame(loop); return; }
+    const dt = Math.min(1, (now - G.lastTime)/16.6667);
+    G.lastTime = now;
+    update(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  // Start UI
+  document.getElementById('retryBtn').onclick = () => { deathOverlay.style.display='none'; buildCSRGrid(); selectOverlay.style.display='flex'; };
+  fitCanvas();
+  overlay.style.display='flex';
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
